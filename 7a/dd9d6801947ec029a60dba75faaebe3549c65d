@@ -1,0 +1,53 @@
+ai-tools/dsh-git-ai/test/git-ai-smoke.test.mjs
+  h_2e840e662f85ac 1-2,4-13,18-24,27-33,35,37-75,77,79
+  s_91491b8504f390::t_11c8e0512e9b06 3,14-17,25-26,34,36,76,78
+ai-tools/dsh-git-ai/lib/index.mjs
+  s_91491b8504f390::t_9a84bd9a3f6269 3,5,29-61,67-68,74-77,81,109,111-120
+  h_2e840e662f85ac 1-2,4,6-28,62-66,69-73,78-80,82-108,110,121-169
+ai-tools/dsh-git-ai/test/plugin.test.mjs
+  h_2e840e662f85ac 1-2,6-33,57-84,89-91
+  s_91491b8504f390::t_1f9eb6a7620281 85-88
+  s_91491b8504f390::t_1f7287b3dc713b 3-5,34-56
+ai-tools/dsh-git-ai/bin/dsh-git-ai.mjs
+  h_2e840e662f85ac 1-51
+ai-tools/dsh-git-ai/cordis.patch.yml
+  h_2e840e662f85ac 1-3
+ai-tools/dsh-git-ai/lib/backfill-commits.mjs
+  h_2e840e662f85ac 1-510
+ai-tools/dsh-git-ai/lib/backfill-worktree.mjs
+  h_2e840e662f85ac 1-327
+ai-tools/dsh-git-ai/lib/checkpoint.mjs
+  h_2e840e662f85ac 1-30
+ai-tools/dsh-git-ai/package.json
+  h_2e840e662f85ac 1-32
+ai-tools/dsh-git-ai/test/backfill-commits.test.mjs
+  h_2e840e662f85ac 1-176
+ai-tools/dsh-git-ai/test/backfill-worktree.test.mjs
+  h_2e840e662f85ac 1-112
+ai-tools/dsh-git-ai/test/local.patch.yml
+  h_2e840e662f85ac 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7add9d6801947ec029a60dba75faaebe3549c65d",
+  "prompts": {},
+  "humans": {
+    "h_2e840e662f85ac": {
+      "author": "Jett_Li <haitao.l@foxmail.com>"
+    }
+  },
+  "sessions": {
+    "s_91491b8504f390": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-182d84d3-e7ff-4aa7-9293-992736fceeb8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Jett_Li <haitao.l@foxmail.com>",
+      "custom_attributes": {
+        "employee_email": "lihaitao@gofo.com"
+      }
+    }
+  }
+}
