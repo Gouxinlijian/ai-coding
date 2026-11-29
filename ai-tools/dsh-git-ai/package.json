@@ -1,0 +1,29 @@
+{
+  "name": "@ai-coding/dsh-git-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./lib/index.mjs",
+  "description": "On-demand Git AI attribution for DeepSeek Harness",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./lib/index.mjs",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "dsh-git-ai": "./bin/dsh-git-ai.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "cordis.patch.yml"
+    }
+  },
+  "files": [
+    "lib",
+    "bin",
+    "cordis.patch.yml"
+  ]
+}
