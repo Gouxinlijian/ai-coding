@@ -1,0 +1,47 @@
+ai-tools/dsh-git-ai/lib/backfill-worktree.mjs
+  s_91491b8504f390::t_69fada1c59d6fe 320-325
+  s_91491b8504f390::t_d71a11686390fd 8,132-134,136-139,142,287,298,311-319,331,335
+  s_91491b8504f390::t_26db7dc2414175 7
+  s_91491b8504f390::t_fac4dbeb203a19 105-131,135,140-141,143,174-178,182-186,188
+  s_91491b8504f390::t_2aa371608268b5 144
+ai-tools/dsh-git-ai/lib/backfill-commits.mjs
+  s_91491b8504f390::t_d984a53a1fda72 363
+  s_91491b8504f390::t_a202b25de2125b 10
+ai-tools/dsh-git-ai/bin/dsh-git-ai.mjs
+  s_91491b8504f390::t_77d4d6d4da9fab 5
+ai-tools/dsh-git-ai/lib/checkpoint.mjs
+  s_91491b8504f390::t_bebe44e68faa14 36-37,42-43,52,82-83,100,113,122,135,137
+  s_91491b8504f390::t_62b66cd8738616 1-5,7-35,38-41,44-51,53-55,60-63,67-69,71-74,77,80-81,84,97-98,102-103,105-106,114-116,118-119,121,123-127,129-134,136
+  s_91491b8504f390::t_bf7eb98d8205bb 56-59,64-66,70,75-76,78-79,87-89,117,120,128
+ai-tools/dsh-git-ai/lib/index.mjs
+  s_91491b8504f390::t_981588526167a6 9
+  s_91491b8504f390::t_616520c8ff76c9 89,97-101,175,177,182
+  s_91491b8504f390::t_46e8c5d888fc10 165-166
+  s_91491b8504f390::t_58819fb10cbc00 213,218-219,221,231
+  s_91491b8504f390::t_ccd753a4c3e8c0 1,169,211-212,220,222-229,234
+  s_91491b8504f390::t_b93ba29cec0da8 167-168
+  s_91491b8504f390::t_306737916f58bd 4,7,63-69,72-74,86-88,91-96,102-105,107-110,112-141,143-145,147-152,157,159-164,174,176,178-181,183-185,187-190,192-197,206-207,230,232,235
+ai-tools/dsh-git-ai/cordis.patch.yml
+  s_91491b8504f390::t_bb7691fbf9f9dd 3
+ai-tools/dsh-git-ai/package.json
+  s_91491b8504f390::t_4491e25d09f136 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "3000d3e73dfc222aef518b8d48989e3879fbfdea",
+  "prompts": {},
+  "sessions": {
+    "s_91491b8504f390": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-182d84d3-e7ff-4aa7-9293-992736fceeb8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Jett_Li <haitao.l@foxmail.com>",
+      "custom_attributes": {
+        "employee_email": "lihaitao@gofo.com"
+      }
+    }
+  }
+}
