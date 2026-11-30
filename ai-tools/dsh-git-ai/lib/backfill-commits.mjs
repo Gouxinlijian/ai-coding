@@ -7,7 +7,7 @@ import { join } from 'node:path';
 // Git for Windows understands this POSIX device path; Node's win32 devNull does not.
 const NULL_DEVICE = '/dev/null';
 const NOTES_REF = 'refs/notes/ai';
-const TOOL = 'deepseek-harness-backfill';
+const TOOL = 'deepseek-harness';
 const SCHEMA = 'authorship/3.0.0';
 const REGULAR = /^(100644|100755)$/;
 const HEX = /^[0-9a-f]+$/i;
@@ -360,22 +360,14 @@ function planCommit(git, commit, parent, existing, model) {
         continue;
       }
       let entry = note.files.get(path);
-      const ai = union((entry?.entries ?? []).filter(({ key }) => !key.startsWith('h_'))
-        .flatMap(({ ranges }) => ranges));
-      const selected = subtract(added, ai);
+      const selected = added;
       const count = intervalSize(selected);
       result.addedLines = file.additions;
-      result.preservedAiLines = file.additions - count;
-      if (!count) {
-        result.reason = 'already-attributed';
-        continue;
-      }
       if (!entry) {
         entry = { header: encodePath(path), entries: [] };
         note.files.set(path, entry);
       }
       entry.entries = entry.entries.flatMap((old) => {
-        if (!old.key.startsWith('h_')) return [old];
         const remaining = subtract(old.ranges, selected);
         if (intervalSize(remaining) === intervalSize(old.ranges)) return [old];
         return remaining.length ? [{ key: old.key, ranges: remaining }] : [];

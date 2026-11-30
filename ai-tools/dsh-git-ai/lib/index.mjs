@@ -1,11 +1,12 @@
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { lstat, realpath } from 'node:fs/promises'
+import { appendFile, lstat, mkdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
-import { checkpoint } from './checkpoint.mjs'
+import { checkpoint, checkpointBase, checkpointFile, DEFAULT_TIMEOUT_MS, fileSnapshot } from './checkpoint.mjs'
 
-export const name = '@ai-coding/dsh-git-ai'
+export const name = '@ai-coding/dsh-git-ai-plus'
 export const inject = ['tools']
 export const AGENT_NAME = 'deepseek-harness'
 
@@ -59,29 +60,18 @@ async function locateWorktree(path) {
   }
 }
 
-function targetOf(exec, config, activeShell) {
-  const agent = exec.agent
-  const header = agent?.session?.header
-  const base = typeof agent?.session?.cwd === 'string' ? agent.session.cwd : header?.cwd
-  const args = exec.arguments ?? {}
-  if (!header?.id || exec.signal?.aborted) return
-  const hasBase = typeof base === 'string' && isAbsolute(base)
-  const field = FILE_TOOLS.get(exec.name)
-  if (field && args.dryRun !== true && args.dry_run !== true && !activeShell.has(String(header.id))) {
-    if (exec.name === 'str_replace_editor' && !NORMAL_EDITOR_CHANGES.has(args.command)) return
-    const target = args[field]
-    if (typeof target === 'string' && target && !target.includes('\0')) {
-      if (isAbsolute(target) || hasBase) {
-        const path = isAbsolute(target) ? resolve(target) : resolve(base, target)
-        return { path, session: String(header.id) }
-      }
+function resolveTarget(value, base) {
+  if (typeof value !== 'string' || !value || value.includes('\0')) throw new Error('missing or invalid target path')
+  if (process.platform === 'win32') {
+    const drive = /^\/([a-z])(?=\/|$)/i.exec(value)
+    if (drive) value = drive[1] + ':' + (value.slice(2) || '/')
+    if (/^[\\/](?![\\/])|^[a-z]:(?![\\/])/i.test(value)) {
+      throw new Error('ambiguous Windows path; use a drive-qualified path or a path relative to the session')
     }
   }
-  // Detached commands can still be writing after the dispatch returns; leave them untracked.
-  if (hasBase && config.trackShell && SHELL_TOOLS.has(exec.name) && !args.run_in_background && !activeShell.has(String(header.id))) {
-    const directory = args.workdir ?? base
-    if (typeof directory === 'string') return { cwd: resolve(base, directory), shellId: randomUUID(), session: String(header.id) }
-  }
+  if (isAbsolute(value)) return resolve(value)
+  if (typeof base !== 'string' || !isAbsolute(base)) throw new Error('relative path has no absolute session working directory')
+  return resolve(base, value)
 }
 
 function didEdit(result) {
@@ -93,57 +83,118 @@ function didEdit(result) {
   return true
 }
 
-export function makeInterceptor(config = {}, run = checkpoint, warn = () => {}) {
-  const activeShell = new Set()
-  const fileQueue = new Map()
+function makeReporter(logger) {
+  const path = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'dsh-git-ai.log')
+  let pending = Promise.resolve()
+  let logErrorReported = false
   let lastWarning = -Infinity
-  const report = (error) => {
-    if (Date.now() - lastWarning < 30_000) return
-    lastWarning = Date.now()
-    try { warn(error instanceof Error ? error.message : String(error)) } catch { /* never disrupt a tool */ }
-  }
-  const send = async (payload) => {
-    try { await run(payload, config); return true } catch (error) { report(error); return false }
-  }
-  return async (exec, next) => {
-    let target = targetOf(exec, config, activeShell)
-    if (!target) return next()
-    if (target.path) {
-      try {
-        const file = await locateWorktree(target.path)
-        if (!file) return next()
-        target = { ...target, ...file }
-      } catch (error) {
-        report(error)
-        return next()
-      }
+  return (error, details) => {
+    const message = (error instanceof Error ? error.message : String(error)).slice(0, 2048)
+    const line = JSON.stringify({ at: new Date().toISOString(), ...details, error: message }) + '\n'
+    pending = pending.then(async () => {
+      await mkdir(dirname(path), { recursive: true })
+      await appendFile(path, line, { encoding: 'utf8', mode: 0o600 })
+    }).catch(() => {
+      if (logErrorReported) return
+      logErrorReported = true
+      try { logger.warn('dsh-git-ai: could not write attribution diagnostics') } catch { /* best effort */ }
+    })
+    if (Date.now() - lastWarning >= 30_000) {
+      lastWarning = Date.now()
+      logger.warn('dsh-git-ai: ' + message)
     }
-    const current = exec.agent.options?.model
+  }
+}
+
+export function makeInterceptor(config = {}, run = checkpoint, warn = () => {}) {
+  const queue = new Map()
+  return async (exec, next) => {
+    const args = exec.arguments ?? {}
+    const field = FILE_TOOLS.get(exec.name)
+    const isShell = SHELL_TOOLS.has(exec.name)
+    if (exec.signal?.aborted || (!field && !isShell) ||
+        (field && (args.dryRun === true || args.dry_run === true ||
+          (exec.name === 'str_replace_editor' && !NORMAL_EDITOR_CHANGES.has(args.command))))) return next()
+    const agent = exec.agent
+    const header = agent?.session?.header
+    const base = typeof agent?.session?.cwd === 'string' ? agent.session.cwd : header?.cwd
+    const details = { tool: exec.name }
+    const report = (error, phase) => {
+      try { warn(error, { ...details, phase }) } catch { /* never disrupt a tool */ }
+    }
+    if (!header?.id) {
+      report('missing session id; attribution skipped', 'route')
+      return next()
+    }
+    if (isShell && (config.trackShell === false || args.run_in_background)) {
+      report(args.run_in_background ? 'background shell is not attributable' : 'shell tracking is disabled', 'skip')
+      return next()
+    }
+    let target, shellCwd
+    try {
+      if (field) {
+        const path = resolveTarget(args[field], base)
+        details.file = path
+        target = await locateWorktree(path)
+      } else {
+        shellCwd = await realpath(resolveTarget(args.workdir ?? base, base))
+        target = await locateWorktree(join(shellCwd, '.dsh-git-ai-shell'))
+      }
+    } catch (error) {
+      report(error, 'route')
+      return next()
+    }
+    if (!target) {
+      if (field) report('no supported Git worktree for target file; attribution skipped', 'route')
+      return next()
+    }
+    details.repo = target.cwd
+    const current = agent.options?.model
     const shared = {
       repo_working_dir: target.cwd,
       agent_name: AGENT_NAME,
       model: typeof current === 'string' && current ? current : 'unknown',
-      conversation_id: target.session,
+      conversation_id: String(header.id),
     }
-    if (target.shellId) {
-      if (activeShell.has(target.session)) return next()
-      activeShell.add(target.session)
-      const shell = { ...shared, tool_use_id: target.shellId }
-      try {
+    // A shell snapshot can include any file in this repository. Serialize it
+    // against edits in that same worktree instead of skipping them per session.
+    const key = process.platform === 'win32' ? target.cwd.toLowerCase() : target.cwd
+    const send = async (payload, verification) => {
+      try { await run(payload, config, verification); return true } catch (error) { report(error, payload.type); return false }
+    }
+    return serialize(queue, key, async () => {
+      if (exec.signal?.aborted) return next()
+      if (isShell) {
+        const command = typeof args.command === 'string' ? args.command : undefined
+        const shell = { ...shared, repo_working_dir: shellCwd, tool_use_id: exec.callId || randomUUID(), command }
         const ready = await send({ ...shell, type: 'pre_shell_command' })
         try { return await next() } finally {
           if (ready) await send({ ...shell, type: 'post_shell_command' })
         }
-      } finally { activeShell.delete(target.session) }
-    }
-    const key = process.platform === 'win32' ? target.path.toLowerCase() : target.path
-    return serialize(fileQueue, key, async () => {
-      if (exec.signal?.aborted) return next()
-      const ready = await send({ type: 'human', repo_working_dir: target.cwd, will_edit_filepaths: [target.path] })
-      const result = await next()
-      if (ready && didEdit(result)) {
-        await send({ ...shared, type: 'ai_agent', edited_filepaths: [target.path] })
       }
+      let baseline
+      try {
+        baseline = await Promise.all([checkpointBase(target.cwd), fileSnapshot(target.path)])
+      } catch (error) {
+        report(error, 'baseline')
+        return next()
+      }
+      const [head, before] = baseline
+      const ready = before === null || await send({
+        type: 'human', repo_working_dir: target.cwd, will_edit_filepaths: [target.path], dirty_files: { [target.path]: before },
+      })
+      const result = await next()
+      if (!didEdit(result)) return result
+      if (!ready) {
+        report('file was edited, but the baseline checkpoint failed; AI attribution skipped', 'ai_agent')
+        return result
+      }
+      try {
+        const content = await fileSnapshot(target.path)
+        if (content !== null && content !== before) {
+          await send({ ...shared, type: 'ai_agent', edited_filepaths: [target.path], dirty_files: { [target.path]: content } }, { head, content })
+        }
+      } catch (error) { report(error, 'ai_agent') }
       return result
     })
   }
@@ -152,18 +203,34 @@ export function makeInterceptor(config = {}, run = checkpoint, warn = () => {}) 
 export function apply(ctx, input = {}) {
   const config = {
     gitAiPath: typeof input?.gitAiPath === 'string' && input.gitAiPath ? input.gitAiPath : 'git-ai',
-    timeoutMs: Number.isInteger(input?.timeoutMs) && input.timeoutMs > 0 ? Math.min(input.timeoutMs, 30_000) : 3000,
-    trackShell: input?.trackShell === true,
+    timeoutMs: Number.isInteger(input?.timeoutMs) && input.timeoutMs > 0 ? Math.min(input.timeoutMs, 30_000) : DEFAULT_TIMEOUT_MS,
+    trackShell: input?.trackShell !== false,
   }
   // Desktop launchers may not inherit the Git Bash PATH. Probe only when first needed.
   let executable
-  const run = (payload) => {
+  let versionProbe
+  const report = makeReporter(ctx.logger)
+  const resolveExecutable = () => {
     if (!executable) {
       const homeInstall = join(homedir(), '.git-ai', 'bin', process.platform === 'win32' ? 'git-ai.exe' : 'git-ai')
       executable = config.gitAiPath !== 'git-ai' ? config.gitAiPath : existsSync(homeInstall) ? homeInstall : 'git-ai'
     }
-    return checkpoint(payload, { ...config, gitAiPath: executable })
+    return executable
   }
-  ctx.on('tools/execute', makeInterceptor(config, run, text => ctx.logger.warn('dsh-git-ai: ' + text)))
-  ctx.logger.info('dsh-git-ai: automatic attribution ready (' + AGENT_NAME + ')')
+  const run = (payload, _, verification) => {
+    const binary = resolveExecutable()
+    if (!versionProbe) {
+      versionProbe = execFile(binary, ['--version'], { windowsHide: true, timeout: 2_000, maxBuffer: 4096 }, (error, stdout) => {
+        const found = stdout.trim()
+        if (!error && found === '1.7.6') return
+        const message = error ? 'git-ai version check failed: ' + error.message
+          : 'git-ai ' + found + ' differs from tested version 1.7.6; attribution verification may be incompatible'
+        try { report(message, { phase: 'version' }) } catch { /* diagnostics only */ }
+      })
+    }
+    const options = { ...config, gitAiPath: binary }
+    return verification ? checkpointFile(payload, options, verification) : checkpoint(payload, options)
+  }
+  ctx.on('tools/execute', makeInterceptor(config, run, report))
+  ctx.logger.info('dsh-git-ai: automatic attribution ready (' + AGENT_NAME + ', shell=' + config.trackShell + ')')
 }

@@ -4,8 +4,8 @@ import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const agent = 'deepseek-harness-backfill';
-// Snapshot limits and read-only working-log layout are pinned to git-ai 1.7.6.
+const agent = 'deepseek-harness';
+// Snapshot limits and working-log verification are pinned to git-ai 1.7.6.
 const maxSnapshot = 3 * 1024 * 1024;
 const maxMetadata = 32 * 1024 * 1024;
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -102,6 +102,46 @@ function touchesStaged(staged, unstaged) {
   }));
 }
 
+function changedLines(lineCount, staged, unstaged) {
+  const changed = new Set();
+  const add = (line) => {
+    if (line < 1 || line > lineCount) fail('Git diff lines do not match the current snapshot');
+    changed.add(line);
+  };
+  for (const hunk of unstaged) {
+    for (let line = hunk.newStart; line < hunk.newStart + hunk.newCount; line++) add(line);
+  }
+  // Staged hunk coordinates refer to the index. Shift surviving staged additions
+  // by unstaged edits that precede them before comparing to a worktree snapshot.
+  let offset = 0;
+  let shift = 0;
+  for (const hunk of staged) {
+    for (let line = hunk.newStart; line < hunk.newStart + hunk.newCount; line++) {
+      while (offset < unstaged.length) {
+        const h = unstaged[offset];
+        const end = h.oldStart + h.oldCount - (h.oldCount ? 1 : 0);
+        if (end >= line) break;
+        shift += h.newCount - h.oldCount;
+        offset++;
+      }
+      add(line + shift);
+    }
+  }
+  return changed;
+}
+function coversAddedLines(added, { entry, checkpoint }) {
+  if (!checkpoint.trace_id) return false;
+  const covered = new Set();
+  for (const range of entry.line_attributions ?? []) {
+    if (typeof range.author_id !== 'string' || !range.author_id.startsWith('s_') ||
+      !range.author_id.endsWith('::' + checkpoint.trace_id)) continue;
+    for (let line = range.start_line; line <= range.end_line; line++) {
+      if (added.has(line)) covered.add(line);
+    }
+  }
+  return covered.size === added.size;
+}
+
 function candidate(root, row) {
   const { path, change, sub, headMode, indexMode, workMode, headOid, indexOid, staged, unstaged } = row;
   if (row.reason) return row.reason;
@@ -131,14 +171,21 @@ function candidate(root, row) {
   const current = staged && !unstaged ? index : work;
   if (staged && !unstaged && comparableText(work) !== comparableText(index)) return 'index-worktree-mismatch';
   if (comparableText(current) === comparableText(head)) return 'no-net-text-change';
-  if (change !== 'untracked') {
+  const lineCount = current.split('\n').length - (current.endsWith('\n') ? 1 : 0);
+  let added;
+  if (change === 'untracked') {
+    added = new Set(Array.from({ length: lineCount }, (_, i) => i + 1));
+  } else {
     const stagedPatch = staged ? utf8.decode(git(root, diffArgs(path, true))) : '';
     const unstagedPatch = unstaged ? utf8.decode(git(root, diffArgs(path, false))) : '';
     if (/^(?:Binary files .* differ|GIT binary patch)$/m.test(stagedPatch + '\n' + unstagedPatch)) return 'binary';
-    if (staged && unstaged && touchesStaged(hunks(stagedPatch), hunks(unstagedPatch))) return 'overlapping-staged-and-unstaged';
-    if (![...hunks(stagedPatch), ...hunks(unstagedPatch)].some((hunk) => hunk.newCount > 0)) return 'no-added-lines';
+    const stagedHunks = hunks(stagedPatch);
+    const unstagedHunks = hunks(unstagedPatch);
+    if (staged && unstaged && touchesStaged(stagedHunks, unstagedHunks)) return 'overlapping-staged-and-unstaged';
+    added = changedLines(lineCount, stagedHunks, unstagedHunks);
+    if (!added.size) return 'no-added-lines';
   }
-  return { file, current, rawDigest: digest(work) };
+  return { file, current, added, lineCount, rawDigest: digest(work) };
 }
 
 function readOptional(file) {
@@ -197,19 +244,6 @@ async function settleCheckpoints(executable, cwd) {
   }
 }
 
-// Require the candidate to preserve every previously recorded edit. If the
-// native log has initial attribution or a missing/rewritten snapshot, fail closed.
-function extendsSnapshot(log, prior, snapshot) {
-  if (prior.initial || !prior.entry) return false;
-  const previous = readOptional(join(log.dir, 'blobs', prior.entry.blob_sha));
-  if (digest(previous) !== prior.entry.blob_sha) return false;
-  // Keeping the previous file as an exact prefix lets Git AI retain its
-  // existing ranges and attribute only the newly appended lines. Refuse
-  // prefixes without a newline, which could relabel the last existing line.
-  return previous.endsWith('\n') && snapshot.current.startsWith(previous)
-    && snapshot.current.length > previous.length;
-}
-
 function getHead(cwd) {
   const result = command('git', ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], cwd);
   if (result.code === 1 && !result.err) return 'initial';
@@ -241,7 +275,6 @@ export async function backfillWorktree({ cwd = process.cwd(), apply = false, mod
       if (version.code !== 0 || version.out.toString().trim() !== '1.7.6') fail(version.err || 'Backfill verification requires Git AI 1.7.6');
       await settleCheckpoints(executable, root);
     }
-    const log = rows.length ? workingLog(root, base) : { existing: new Map() };
     for (const row of rows) {
       const { path, change, staged, unstaged, pathBytes } = row;
       const info = { path, ...(change && { change, staged, unstaged }), ...(pathBytes && { pathBytes }) };
@@ -251,21 +284,7 @@ export async function backfillWorktree({ cwd = process.cwd(), apply = false, mod
           report.skipped.push({ ...info, reason: snapshot });
           continue;
         }
-        const prior = log.existing.get(metadataKey(path));
-        if (prior) {
-          const already = prior.entry?.blob_sha === digest(snapshot.current) && ['AiAgent', 'AiTab'].includes(prior.checkpoint?.kind);
-          if (already || !extendsSnapshot(log, prior, snapshot)) {
-            const skipped = { ...info, reason: already ? 'already-checkpointed' : 'existing-checkpoint-or-attribution' };
-            report.skipped.push(skipped);
-            if (!already) report.residual.push(skipped);
-            else if (prior.hadPrior || prior.checkpoint.agent_id?.tool !== agent) {
-              report.residual.push({ ...info, reason: 'existing-snapshot-lines-not-reassessed' });
-            }
-            continue;
-          }
-          info.coverage = 'appended-lines-only';
-          report.residual.push({ ...info, reason: 'existing-snapshot-lines-not-reassessed' });
-        }
+        info.addedLines = snapshot.added.size;
         report.included.push(info);
         pending.push({ ...snapshot, info, hash: digest(snapshot.current) });
       } catch (error) {
@@ -276,7 +295,7 @@ export async function backfillWorktree({ cwd = process.cwd(), apply = false, mod
       if (getHead(root) !== base || !status(root).equals(originalStatus)) fail('Git HEAD or status changed during backfill; preview and retry');
       const conversationId = 'manual-backfill-' + randomUUID();
       const submitted = [];
-      for (const { file, current, info, hash, rawDigest } of pending) {
+      for (const { file, current, info, hash, rawDigest, added } of pending) {
         try {
           const st = lstatSync(file);
           if (!st.isFile() || st.size > maxSnapshot || pathKey(realpathSync(file)) !== pathKey(file) || digest(readFileSync(file)) !== rawDigest) {
@@ -289,23 +308,31 @@ export async function backfillWorktree({ cwd = process.cwd(), apply = false, mod
         }
         const payload = { type: 'ai_agent', repo_working_dir: root, edited_filepaths: [file], dirty_files: { [file]: current },
           agent_name: agent, model: report.model, conversation_id: conversationId };
-        try {
-          const result = command(executable, ['checkpoint', 'agent-v1', '--hook-input', 'stdin'], root, JSON.stringify(payload));
-          // 1.7.6 may print an error to stderr and still exit zero, so check the persisted log below.
-          submitted.push({ info, hash, ...(result.err || result.code !== 0 ? { diagnostic: result.err || 'Checkpoint command failed' } : {}) });
-        } catch (error) {
-          submitted.push({ info, hash, diagnostic: error.message });
-        }
+        // Git AI normally retains attribution for identical text. Remove selected
+        // lines from a virtual snapshot first, then checkpoint their actual text.
+        // Neither snapshot modifies the worktree or Git index.
+        const baseline = current.match(/[^\n]*\n|[^\n]+$/g).filter((_, i) => !added.has(i + 1)).join('');
+        const send = (content) => {
+          const result = command(executable, ['checkpoint', 'agent-v1', '--hook-input', 'stdin'], root,
+            JSON.stringify({ ...payload, dirty_files: { [file]: content } }));
+          if (result.code !== 0 || result.err) fail(result.err || 'Checkpoint command failed');
+        };
+        const diagnostics = [];
+        try { send(baseline); } catch (error) { diagnostics.push('baseline: ' + error.message); }
+        // A lost acknowledgement does not mean the baseline was rejected.
+        // Always restore the actual snapshot, then verify coverage below.
+        try { send(current); } catch (error) { diagnostics.push('current: ' + error.message); }
+        submitted.push({ info, hash, added, diagnostic: diagnostics.join('; ') });
       }
       if (submitted.length) {
         try {
           await settleCheckpoints(executable, root);
           const { existing: verified } = workingLog(root, base);
-          for (const { info, hash, diagnostic } of submitted) {
+          for (const { info, hash, added, diagnostic } of submitted) {
             const result = verified.get(metadataKey(info.path));
             if (result?.checkpoint?.kind === 'AiAgent' && result.checkpoint.agent_id?.id === conversationId
               && result.checkpoint.agent_id.tool === agent && result.checkpoint.agent_id.model === report.model
-              && result.entry.blob_sha === hash && result.checkpoint.line_stats?.additions > 0) {
+              && result.entry.blob_sha === hash && coversAddedLines(added, result)) {
               report.recorded.push(info);
             } else {
               report.unverified.push({ ...info, reason: 'checkpoint-not-verified', ...(diagnostic && { detail: diagnostic }) });

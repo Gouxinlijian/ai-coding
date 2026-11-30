@@ -2,7 +2,7 @@
 
 const help = `Usage: dsh-git-ai backfill <working|unpushed> [options]
 
-  --apply            Apply changes; without it, show a read-only preview
+  --apply            Replace attribution for all eligible added lines; default is read-only preview
   --cwd <path>       Directory inside the Git worktree (default: current directory)
   --base <rev>       Explicit ancestor of HEAD (unpushed only; default: upstream)
   --model <name>     Known model to record (default: unknown)
