@@ -60,13 +60,13 @@
 
 1. 将处理过称呼替换的全局规则安装到 `$CODEX_HOME/AGENTS.md`；`CODEX_HOME` 未设置时安装到 `~/.codex/AGENTS.md`。
 2. 将所选技能逐个安装到 `$CODEX_HOME/skills/<技能名>/`；`CODEX_HOME` 未设置时使用 `~/.codex/skills/`。
-3. 校验目标全局规则除 `USER_TITLE` 替换外与源 `AGENTS.md` 一致；递归校验每个已安装技能的每个文件 SHA-256 与源目录一致。
+3. 校验目标全局规则除 `USER_TITLE` 替换外与源 `AGENTS.md` 内容一致（按内容比对，忽略行尾差异）；递归校验每个已安装技能的每个文件 SHA-256 与源目录一致。
 
 ## Claude
 
 1. 将处理过称呼替换的全局规则安装到 `~/.claude/CLAUDE.md`。
 2. 将所选技能逐个安装到 `~/.claude/skills/<技能名>/`。
-3. 校验目标全局规则除 `USER_TITLE` 替换外与源 `AGENTS.md` 一致；递归校验每个已安装技能的每个文件 SHA-256 与源目录一致。
+3. 校验目标全局规则除 `USER_TITLE` 替换外与源 `AGENTS.md` 内容一致（按内容比对，忽略行尾差异）；递归校验每个已安装技能的每个文件 SHA-256 与源目录一致。
 
 ## CodeBuddy
 
@@ -82,13 +82,13 @@
    ```
 
 3. 将所选技能逐个安装到 `~/.codebuddy/skills/<技能名>/`。
-4. 校验全局规则：除 CodeBuddy frontmatter 和 `USER_TITLE` 替换外，其余内容与源 `AGENTS.md` 一致；递归校验每个已安装技能的每个文件 SHA-256 与源目录一致。
+4. 校验全局规则：除 CodeBuddy frontmatter 和 `USER_TITLE` 替换外，其余内容与源 `AGENTS.md` 内容一致（按内容比对，忽略行尾差异）；递归校验每个已安装技能的每个文件 SHA-256 与源目录一致。
 
 ## Qoder
 
 1. 将处理过称呼替换的全局规则安装为 Qoder 用户级规则 `~/.qoder/rules/AGENTS.md`；`~/.qoder/rules/` 目录不存在时先创建。
 2. 将所选技能逐个安装到 `~/.qoder/skills/<技能名>/`，每个技能的入口为目录下的 `SKILL.md`。
-3. 校验目标全局规则除 `USER_TITLE` 替换外与源 `AGENTS.md` 一致；递归校验每个已安装技能的每个文件 SHA-256 与源目录一致。
+3. 校验目标全局规则除 `USER_TITLE` 替换外与源 `AGENTS.md` 内容一致（按内容比对，忽略行尾差异）；递归校验每个已安装技能的每个文件 SHA-256 与源目录一致。
 
 ## 更新流程
 
