@@ -1,0 +1,34 @@
+skills/csharp-coding-guide/SKILL.md
+  s_634a68fda9137b::t_e19ea42ed425b3 5
+skills/java-coding-guide/references/testing-and-review.md
+  s_634a68fda9137b::t_d0dd3f351a107b 42,45
+skills/java-coding-guide/references/exception-and-logging.md
+  s_634a68fda9137b::t_c9b50d547d4a65 13
+skills/java-coding-guide/references/coding-habit-template.md
+  s_634a68fda9137b::t_44ed5a9af0af9e 75
+skills/csharp-coding-guide/CHANGELOG.md
+  s_634a68fda9137b::t_b0c3dbb6d277be 1-5
+skills/java-coding-guide/CHANGELOG.md
+  s_634a68fda9137b::t_ec8c7a1c536bc6 3-11
+skills/java-coding-guide/SKILL.md
+  s_634a68fda9137b::t_4b6bbf0f8898ba 5,28,51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "4c97acc238ef6f071859de0f774749650e5704eb",
+  "prompts": {},
+  "sessions": {
+    "s_634a68fda9137b": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-5a862965-7567-4428-a210-96b956ab9827",
+        "model": "deepseek/deepseek-v4.1-flash-1017"
+      },
+      "human_author": "Jett_Li <haitao.l@foxmail.com>",
+      "custom_attributes": {
+        "employee_email": "lihaitao@gofo.com"
+      }
+    }
+  }
+}
