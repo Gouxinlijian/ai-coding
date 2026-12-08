@@ -1,0 +1,22 @@
+AGENTS.md
+  s_634a68fda9137b::t_f972d31ce12da6 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "dcd2ede7563dbfd5142d6eeab490af6bfc3d679d",
+  "prompts": {},
+  "sessions": {
+    "s_634a68fda9137b": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-5a862965-7567-4428-a210-96b956ab9827",
+        "model": "deepseek/deepseek-v4.1-flash-1017"
+      },
+      "human_author": "Jett_Li <haitao.l@foxmail.com>",
+      "custom_attributes": {
+        "employee_email": "lihaitao@gofo.com"
+      }
+    }
+  }
+}
