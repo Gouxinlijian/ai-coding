@@ -2,7 +2,7 @@
 name: java-coding-guide
 description: 编写、修改或审查 Java 代码时使用的工程规范，覆盖代码设计、命名、可读性、异常日志、并发、数据库、安全、测试和生产级可靠性。纯文档阅读、普通排障或不涉及 Java 代码判断的问答不使用。
 metadata:
-  version: 1.1.1
+  version: 1.1.2
   short-description: Java 编码与审查规范
 ---
 
@@ -25,6 +25,7 @@ metadata:
 ## 工作方式
 
 - 先看同包实现、工具、常量、枚举和模板，优先复用；涉及行为、公共契约、事务、并发、持久化或既有测试覆盖行为时，再查调用方和测试。
+- 用户点名参考某个实现时，默认参考的是写法，不是业务：注解、入参出参声明、调用方式、方法体职责边界沿用参考，字段、规则、分支按本次需求实现；偏离在方案里写明是写法还是业务、为什么。只复用工具和返回协议、却把声明式入口改成手写解析，不算参考。
 - 以模板为默认风格；动笔前沿用同包可读实现的命名、注释密度、分层和段落节奏，模板只兜底。项目已有约定时保持一致，不为统一风格改写无关存量。
 - 改存量沿用现有分层，按最小改动处理；新建模块允许完整分层，但必须复用项目公共能力（返回协议、业务异常、分页、审计字段），先出骨架和口径再写实现。
 - 非平凡改动先列 3~5 个业务阶段和调用顺序，再落代码；不边写边补结构，不把调试代码留在最终代码。
@@ -47,7 +48,7 @@ metadata:
 | 代码里出现 | 必读文件 |
 | --- | --- |
 | 任何 Java 改动 | [coding-habit-template.md](references/coding-habit-template.md) |
-| 新增或重构业务代码、需要风格对照 | [human-style-examples.md](references/human-style-examples.md)、[coding-and-design.md](references/coding-and-design.md) |
+| 新增或重构业务代码、需要流程编排正反例 | [human-style-examples.md](references/human-style-examples.md) |
 | 类/方法设计、集合、时间、相等、包装类型、精度、日期、空值 | [coding-and-design.md](references/coding-and-design.md)、[language-correctness.md](references/language-correctness.md) |
 | `@Transactional`、线程池、`Retry`、`afterCommit`、`synchronized`、定时任务 | [concurrency.md](references/concurrency.md)、[exception-and-logging.md](references/exception-and-logging.md) |
 | 错误码、异常转换、全局异常处理、日志埋点、RPC/MQ/缓存 | [exception-and-logging.md](references/exception-and-logging.md) |

@@ -2,6 +2,7 @@
 name: csharp-coding-guide
 description: 编写、修改或审查 C# 代码时使用的工程规范，覆盖 .NET 设计、异步取消、资源释放、持久化、安全、测试和生产级可靠性。纯文档阅读、普通排障或不涉及 C# 代码判断的问答不使用。
 metadata:
+  version: 1.0.0
   short-description: C#/.NET 编码与审查规范
 ---
 
